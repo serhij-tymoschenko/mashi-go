@@ -1,0 +1,46 @@
+package constants
+
+import (
+	"log"
+	"os"
+
+	"github.com/joho/godotenv"
+)
+
+// IDs are known at compile time, so const is fine.
+const (
+	ReleasesChannelId  = 1517570340128161813
+	ApprovalsChannelId = 1471544962632913181
+	TestChannelId      = 1428716774035030109
+	MashupChannelId    = 1419703061991133204
+
+	ReleasesRoleId  = 1420043943319437312
+	ApprovalsRoleId = 1471545011437830301
+
+	DefaultImageWidth  = 552
+	DefaultImageHeight = 736
+	DefaultTraitWidth  = 380
+	DefaultTraitHeight = 600
+)
+
+// Secrets come from the environment, so they must be var.
+var (
+	DiscordToken string
+	MashitApiKey string
+)
+
+func init() {
+	// Missing .env is fine (e.g. in Docker, where env vars are passed in).
+	_ = godotenv.Load()
+
+	DiscordToken = mustEnv("DISCORD_TOKEN")
+	MashitApiKey = mustEnv("MASHIT_API_KEY")
+}
+
+func mustEnv(key string) string {
+	v := os.Getenv(key)
+	if v == "" {
+		log.Fatalf("missing required environment variable: %s", key)
+	}
+	return v
+}

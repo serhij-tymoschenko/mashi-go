@@ -11,6 +11,6 @@ type Res int
 
 const (
 	Normal Res = iota
-	Small
-	Xs
+	MEDIUM
+	SMALL
 )
