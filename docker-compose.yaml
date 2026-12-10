@@ -1,0 +1,44 @@
+services:
+  nginx:
+    build:
+      context: .
+      dockerfile: Dockerfile.nginx
+    image: katzemon-nginx
+    container_name: nginx
+    environment:
+      DOMAIN: ${DOMAIN}
+      UPSTREAM: ${UPSTREAM}
+      NGINX_ENVSUBST_FILTER: "^(DOMAIN|UPSTREAM)"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
+    networks:
+      - ionos
+    restart: unless-stopped
+
+  certbot:
+    image: certbot/certbot
+    container_name: certbot
+    restart: unless-stopped
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:rw
+      - /var/www/certbot:/var/www/certbot:rw
+      - /var/log/letsencrypt:/var/log/letsencrypt:rw
+      - /var/run/docker.sock:/var/run/docker.sock
+    entrypoint: >
+      sh -c "
+      apk add --no-cache docker-cli || echo 'WARNING: docker-cli install failed';
+      trap 'exit 0' TERM INT;
+      while :; do
+        certbot renew --webroot -w /var/www/certbot --deploy-hook 'docker exec nginx nginx -s reload';
+        sleep 12h & wait $${!};
+      done"
+    networks:
+      - ionos
+
+networks:
+  ionos:
+    external: true
