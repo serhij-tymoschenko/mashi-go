@@ -21,12 +21,18 @@ const (
 	DefaultImageHeight = 736
 	DefaultTraitWidth  = 380
 	DefaultTraitHeight = 600
+
+	MashitBaseUrl = "https://avatar-artists-guild.web.app"
 )
 
 // Secrets come from the environment, so they must be var.
 var (
-	DiscordToken string
-	MashitApiKey string
+	DiscordToken     string
+	MashitApiKey     string
+	ServerPort       string
+	PostgresUser     string
+	PostgresPassword string
+	PostgresUri      string
 )
 
 func init() {
@@ -35,6 +41,10 @@ func init() {
 
 	DiscordToken = mustEnv("DISCORD_TOKEN")
 	MashitApiKey = mustEnv("MASHIT_API_KEY")
+	ServerPort = mustEnv("SERVER_PORT")
+	PostgresUser = mustEnv("POSTGRES_USER")
+	PostgresPassword = mustEnv("POSTGRES_PASSWORD")
+	PostgresUri = mustEnv("POSTGRES_URI")
 }
 
 func mustEnv(key string) string {

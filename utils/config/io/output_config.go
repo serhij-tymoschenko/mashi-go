@@ -22,9 +22,9 @@ func getScaledArgs(factor float32) img.Args {
 
 func GetImageArgs(r img.Res) img.Args {
 	switch r {
-	case img.MEDIUM:
+	case img.Medium:
 		return mediumArgs
-	case img.SMALL:
+	case img.Small:
 		return smallArgs
 	default:
 		return normalArgs
