@@ -7,6 +7,10 @@ export DOCKER_CONTEXT ?= ionos
 
 DB := postgres-go
 
+# Old Kotlin database, installed directly on the VPS (not in Docker).
+OLD_SSH ?= root@212.227.161.11
+OLD_DB  ?= mashi
+
 .DEFAULT_GOAL := help
 .PHONY: help check-env check-db cert up mashi-go down ps logs \
 	    renew-test certs nginx-reload psql db-backup db-restore
@@ -77,3 +81,14 @@ db-restore: ## Restore: make db-restore f=backups/<file>.dump
 	@read -p "Overwrite $(POSTGRES_DB) with $(f)? [y/N] " a && [ "$$a" = y ]
 	docker exec -i $(DB) pg_restore -U $(POSTGRES_USER) -d $(POSTGRES_DB) \
 	    --clean --if-exists --no-owner < $(f)
+
+migrate-users: ## Copy users (id, wallet) from the old VPS Postgres into postgres-go
+	@test -n "$(OLD_SSH)" || (echo "Set OLD_SSH=user@host"; exit 1)
+	@echo "From $(OLD_SSH) database $(OLD_DB) to $(DB)/$(POSTGRES_DB)"
+	ssh $(OLD_SSH) "sudo -u postgres psql -d $(OLD_DB) -v ON_ERROR_STOP=1 \
+	    -c 'COPY (SELECT id, wallet FROM users ORDER BY id) TO STDOUT WITH CSV'" \
+	| docker exec -i $(DB) psql -U $(POSTGRES_USER) -d $(POSTGRES_DB) -v ON_ERROR_STOP=1 \
+	    -c "CREATE TEMP TABLE users_import (id BIGINT, wallet VARCHAR(128))" \
+	    -c "\\copy users_import FROM PSTDIN WITH CSV" \
+	    -c "INSERT INTO users (id, wallet) SELECT id, wallet FROM users_import ON CONFLICT DO NOTHING" \
+	    -c "SELECT (SELECT count(*) FROM users_import) AS read_from_old, (SELECT count(*) FROM users) AS now_in_new"
