@@ -9,7 +9,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"mashi-go/app/db/daos"
+	"mashi-go/data/db/daos"
 )
 
 const walletConnectURL = "https://katzemon.com/wallet/connect/"

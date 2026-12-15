@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"mashi-go/app/db/daos"
+	"mashi-go/data/db/daos"
 	"mashi-go/data/models/composite"
 	"mashi-go/data/models/download"
 	"mashi-go/data/models/img"
@@ -25,6 +25,9 @@ const ipfsMaxRetries = 3
 
 // ErrNothingToRender is returned when a mashup has no traits, or none of its layers could be loaded.
 var ErrNothingToRender = errors.New("image repo: no layers to render")
+
+// ErrImageUnavailable means an image is not cached and could not be fetched, or its type is unknown.
+var ErrImageUnavailable = errors.New("image repo: image unavailable")
 
 type ImageRepo struct {
 	renderer *combiner.Renderer
@@ -59,6 +62,27 @@ func (r *ImageRepo) GetAsset(ctx context.Context, asset mashup.Asset, colors mas
 		data = helpers.ReplaceColors(data, colors.Base, colors.Eyes, colors.Hair)
 	}
 	return img.ImageDetails{Name: &name, Data: data, ImageType: imageType}, nil
+}
+
+// ImageType returns the stored type of the image. If it is not cached yet, the image is fetched
+// from url, converted and cached first. ErrImageUnavailable means that fetch failed.
+func (r *ImageRepo) ImageType(ctx context.Context, imageID, url string) (img.ImageType, error) {
+	t, err := r.images.GetImageType(ctx, imageID)
+	if err == nil && t != img.Unknown {
+		return t, nil
+	}
+	if err != nil && !errors.Is(err, daos.ErrNotFound) {
+		return img.Unknown, err
+	}
+
+	_, t, err = r.fetchAndStore(ctx, url, imageID)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return img.Unknown, ctxErr
+		}
+		return img.Unknown, fmt.Errorf("%w: %v", ErrImageUnavailable, err)
+	}
+	return t, nil
 }
 
 // cached returns the stored image, or nil data if there is no usable row.

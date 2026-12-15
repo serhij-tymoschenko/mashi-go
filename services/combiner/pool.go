@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mashi-go/utils/config/constants"
 	"strings"
 	"sync"
 	"time"
@@ -14,8 +15,8 @@ import (
 )
 
 const (
-	// MaxTabs is the number of generations that can run at once: one tab each.
-	MaxTabs = 5
+	// MaxTabs is the number of tabs, i.e. how many captures can run at once.
+	// One GIF may use several of them (see maxCaptureTabs).
 
 	// A tab is closed and reopened after this many jobs to cap renderer memory growth.
 	maxUsesPerTab = 100
@@ -77,10 +78,10 @@ func NewPool(extra ...chromedp.ExecAllocatorOption) *Pool {
 
 	p := &Pool{
 		allocOpts: append(opts, extra...),
-		slots:     make(chan *tab, MaxTabs),
+		slots:     make(chan *tab, constants.MaxTabs),
 		done:      make(chan struct{}),
 	}
-	for i := 0; i < MaxTabs; i++ {
+	for i := 0; i < constants.MaxTabs; i++ {
 		p.slots <- &tab{}
 	}
 	return p
@@ -96,7 +97,7 @@ func (p *Pool) WarmUp(ctx context.Context) error {
 		}
 	}()
 
-	for len(held) < MaxTabs {
+	for len(held) < constants.MaxTabs {
 		t, err := p.acquire(ctx)
 		if err != nil {
 			return err
@@ -228,18 +229,31 @@ func (p *Pool) ensureTab(t *tab) error {
 }
 
 // withTab waits for a free tab, serves files to it and runs fn.
-// base is the URL prefix under which the files are reachable; it is unique per job.
+// base is the URL prefix under which the files are reachable; it is unique per call.
 // The context passed to fn is cancelled when ctx is.
 func (p *Pool) withTab(
 	ctx context.Context,
 	timeout time.Duration,
 	files func(base string) map[string]file,
 	fn func(tabCtx context.Context, base string) error,
-) (err error) {
+) error {
 	t, err := p.acquire(ctx)
 	if err != nil {
 		return err
 	}
+	return p.runOnTab(ctx, t, timeout, files, fn)
+}
+
+// runOnTab serves files to an already acquired tab, runs fn on it and releases the tab.
+// Splitting this from acquire lets a caller stop waiting for a tab without disturbing a tab
+// that is already working (see captureHelper).
+func (p *Pool) runOnTab(
+	ctx context.Context,
+	t *tab,
+	timeout time.Duration,
+	files func(base string) map[string]file,
+	fn func(tabCtx context.Context, base string) error,
+) (err error) {
 	ok := false
 	defer func() { p.release(t, !ok) }() // also runs on panic
 

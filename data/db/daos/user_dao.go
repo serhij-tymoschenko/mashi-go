@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"mashi-go/app/db"
+	"mashi-go/data/db"
 )
 
 // PostgreSQL error code 23505 = unique_violation.

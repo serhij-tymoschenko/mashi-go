@@ -11,7 +11,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"mashi-go/app/db/daos"
+	"mashi-go/data/db/daos"
 	"mashi-go/data/models/download"
 	"mashi-go/data/models/img"
 	"mashi-go/services/balancer"
@@ -248,14 +248,23 @@ func (b *Bot) isStaff(i *discordgo.InteractionCreate, user *discordgo.User) bool
 // SendMashup posts the wallet owner's mashup to the mashups channel in the background.
 func (b *Bot) SendMashup(dt download.Type, wallet string) {
 	b.goTask("SendMashup", func(ctx context.Context) {
-		if err := b.sendMashup(ctx, dt, wallet); err != nil {
-			log.Printf("sendMashup failed for %s: %v", wallet, err)
-			b.report(fmt.Sprintf("Mashup: %v for wallet %s", err, wallet))
-		}
+		_ = b.PostMashup(ctx, dt, wallet)
 	})
 }
 
-func (b *Bot) sendMashup(ctx context.Context, dt download.Type, wallet string) error {
+// PostMashup posts the wallet owner's mashup to the mashups channel and returns when it is sent.
+// It does nothing if the wallet is not linked to a Discord user. Errors are also reported to the
+// test channel.
+func (b *Bot) PostMashup(ctx context.Context, dt download.Type, wallet string) error {
+	err := b.postMashup(ctx, dt, wallet)
+	if err != nil {
+		log.Printf("PostMashup failed for %s: %v", wallet, err)
+		b.report(fmt.Sprintf("Mashup: %v for wallet %s", err, wallet))
+	}
+	return err
+}
+
+func (b *Bot) postMashup(ctx context.Context, dt download.Type, wallet string) error {
 	id, err := b.users.GetIDByWallet(ctx, wallet)
 	if errors.Is(err, daos.ErrNotFound) {
 		return nil // wallet not linked to a Discord user
@@ -282,7 +291,7 @@ func (b *Bot) sendMashup(ctx context.Context, dt download.Type, wallet string) e
 	}
 
 	if err := b.s.MessageReactionAdd(msg.ChannelID, msg.ID, "🔥"); err != nil {
-		log.Printf("sendMashup: add reaction: %v", err)
+		log.Printf("PostMashup: add reaction: %v", err)
 	}
 	return nil
 }

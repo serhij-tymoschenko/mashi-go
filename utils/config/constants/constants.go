@@ -17,18 +17,30 @@ const (
 	ReleasesRoleId  = 1420043943319437312
 	ApprovalsRoleId = 1471545011437830301
 
+	// Image
 	DefaultImageWidth  = 552
 	DefaultImageHeight = 736
 	DefaultTraitWidth  = 380
 	DefaultTraitHeight = 600
 
+	// PlaybackFps GIF
+	PlaybackFps           = 15.0
+	MinDurSec             = 5.0
+	GifsicleLossy         = "80"
+	GifsicleOptimizeLevel = "-O3"
+
+	// Base
 	MashitBaseUrl   = "https://avatar-artists-guild.web.app"
 	IpfsGatewayBase = "https://round-peach-hippopotamus.myfilebase.com"
 
+	// Limit
 	MaxIpfsRequests = 4
-	MaxGenerations  = 6
+	MaxGenerations  = 4
+	MaxCaptureTabs  = 6
+	MaxTabs         = 24
 	IpfsRetries     = 5
 
+	// Discord
 	MaxUploadBytes = int(24.5 * 1024 * 1024)
 )
 

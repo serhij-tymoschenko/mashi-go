@@ -3,6 +3,7 @@ module mashi-go
 go 1.27
 
 require (
+	firebase.google.com/go/v4 v4.21.0
 	github.com/bwmarrin/discordgo v0.29.0
 	github.com/chromedp/cdproto v0.161.4
 	github.com/chromedp/chromedp v0.24.8
@@ -10,6 +11,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
 	gocv.io/x/gocv v0.43.0
+	google.golang.org/api v0.298.0
 )
 
 require (

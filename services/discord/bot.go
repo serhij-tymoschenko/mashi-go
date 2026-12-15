@@ -15,7 +15,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"mashi-go/app/db/daos"
+	"mashi-go/data/db/daos"
 	"mashi-go/data/network/apis"
 	"mashi-go/services/balancer"
 	"mashi-go/utils/config/constants"
