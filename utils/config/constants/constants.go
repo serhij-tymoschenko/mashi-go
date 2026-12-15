@@ -24,7 +24,7 @@ const (
 	DefaultTraitHeight = 600
 
 	// GIF
-	MinDurSec   = 12.0
+	MinDurSec   = 13.0
 	PlaybackFps = 15.0
 
 	GifsicleLossy         = "80"
@@ -37,8 +37,8 @@ const (
 	// Limit
 	MaxIpfsRequests = 9999
 	MaxGenerations  = 4
-	MaxCaptureTabs  = 6
-	MaxTabs         = 24
+	MaxCaptureTabs  = 7
+	MaxTabs         = 28
 	IpfsRetries     = 5
 
 	// Discord
