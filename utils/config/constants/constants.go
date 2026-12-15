@@ -35,7 +35,7 @@ const (
 	IpfsGatewayBase = "https://round-peach-hippopotamus.myfilebase.com"
 
 	// Limit
-	MaxIpfsRequests = 4
+	MaxIpfsRequests = 9999
 	MaxGenerations  = 4
 	MaxCaptureTabs  = 6
 	MaxTabs         = 24

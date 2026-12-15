@@ -116,15 +116,29 @@ func (h *handlers) getImageType(c *gin.Context) {
 	c.String(http.StatusOK, string(t))
 }
 
-// getImage serves a cached image. Only SVG and WebP are stored, so only those are served.
+// getImage serves an image, fetching and caching it from IPFS first if needed. Only SVG and WebP are stored, so only those are served.
 func (h *handlers) getImage(c *gin.Context) {
 	imageID := c.Param("image_id")
 	ctx := c.Request.Context()
 
 	data, err := h.Images.GetImage(ctx, imageID)
 	if errors.Is(err, daos.ErrNotFound) || (err == nil && len(data) == 0) {
-		c.String(http.StatusNotFound, "Image not found")
-		return
+		// Not cached yet: fetch it from IPFS and store it, then read it back.
+		_, ferr := h.Repo.ImageType(ctx, imageID, ipfsGateway+url.PathEscape(imageID))
+		if errors.Is(ferr, repos.ErrImageUnavailable) {
+			log.Printf("image %s: %v", imageID, ferr)
+			c.String(http.StatusNotFound, "Image not found")
+			return
+		}
+		if ferr != nil {
+			internalError(c, ferr)
+			return
+		}
+		data, err = h.Images.GetImage(ctx, imageID)
+		if errors.Is(err, daos.ErrNotFound) || (err == nil && len(data) == 0) {
+			c.String(http.StatusNotFound, "Image not found")
+			return
+		}
 	}
 	if err != nil {
 		internalError(c, err)
