@@ -153,7 +153,12 @@ func (h *handlers) getImage(c *gin.Context) {
 //
 // Query: type=PNG|GIF (default PNG), discord=true to post it to the mashups channel.
 func (h *handlers) generate(c *gin.Context) {
-	wallet := c.Param("wallet_id")
+	wallet := strings.TrimSpace(c.Param("wallet_id"))
+	if !walletRegex.MatchString(wallet) {
+		c.String(http.StatusBadRequest, "Invalid wallet")
+		return
+	}
+	wallet = strings.ToLower(wallet) // one in-flight key and one push topic per wallet
 
 	typeName := strings.ToUpper(c.DefaultQuery("type", "PNG"))
 	var dt download.Type

@@ -1,0 +1,130 @@
+# syntax=docker/dockerfile:1.7
+
+ARG GO_VERSION=1.27
+ARG DEBIAN_RELEASE=trixie
+ARG OPENCV_VERSION=4.13.0
+
+# ==========================================
+# Stage 1: Build OpenCV (needed by gocv v0.43.0 -> OpenCV 4.13)
+# Debian's libopencv-dev is too old for gocv, so build from source.
+# This layer is cached after the first (slow) build.
+# ==========================================
+FROM golang:${GO_VERSION}-${DEBIAN_RELEASE} AS opencv
+ARG OPENCV_VERSION
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake pkg-config curl ca-certificates \
+        libjpeg-dev libpng-dev libtiff-dev libwebp-dev libopenjp2-7-dev \
+        libtbb-dev \
+        libavcodec-dev libavformat-dev libswscale-dev libavutil-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp/opencv
+RUN curl -fsSL https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz | tar xz \
+ && curl -fsSL https://github.com/opencv/opencv_contrib/archive/refs/tags/${OPENCV_VERSION}.tar.gz | tar xz \
+ && cmake -S opencv-${OPENCV_VERSION} -B build \
+        -D CMAKE_BUILD_TYPE=Release \
+        -D CMAKE_INSTALL_PREFIX=/usr/local \
+        -D OPENCV_EXTRA_MODULES_PATH=/tmp/opencv/opencv_contrib-${OPENCV_VERSION}/modules \
+        -D OPENCV_GENERATE_PKGCONFIG=ON \
+        -D OPENCV_ENABLE_NONFREE=ON \
+        -D BUILD_SHARED_LIBS=ON \
+        -D BUILD_DOCS=OFF -D BUILD_EXAMPLES=OFF -D BUILD_TESTS=OFF -D BUILD_PERF_TESTS=OFF \
+        -D BUILD_opencv_apps=OFF -D BUILD_opencv_java=OFF \
+        -D BUILD_opencv_python2=OFF -D BUILD_opencv_python3=OFF \
+        -D WITH_GTK=OFF -D WITH_QT=OFF -D WITH_GSTREAMER=OFF \
+        -D WITH_TBB=ON -D WITH_FFMPEG=ON \
+ && cmake --build build -j"$(nproc)" \
+ && cmake --install build \
+ && ldconfig \
+ && rm -rf /tmp/opencv
+
+# ==========================================
+# Stage 2: Build the application
+# ==========================================
+FROM opencv AS build
+
+# Path of the main package (e.g. ./cmd/server if main.go isn't in the root)
+ARG MAIN_PKG=.
+
+WORKDIR /src
+
+# Copy module files first for layer caching
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod \
+    go mod download
+
+# Copy the rest of the application source code
+# (.env and the Firebase JSON come along if present – see .dockerignore)
+COPY . .
+
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/mashi-go-server ${MAIN_PKG}
+
+# Collect optional config files under fixed names (missing files are fine).
+# Fix CRLF line endings from Windows in .env.
+RUN mkdir -p /out/config \
+ && if [ -f .env ]; then sed 's/\r$//' .env > /out/config/.env; fi \
+ && for f in mashis-firebase-adminsdk-*.json firebase-adminsdk.json; do \
+        [ -f "$f" ] && cp "$f" /out/config/firebase-adminsdk.json && break; \
+    done; true
+
+# Collect what the runtime needs:
+#  - the OpenCV .so files (symlinks preserved)
+#  - the Debian packages owning every other shared lib the binary links to
+RUN mkdir -p /out/lib \
+ && cp -a /usr/local/lib/libopencv_*.so* /out/lib/ \
+ && ldd /out/mashi-go-server \
+      | awk '/=> \// {print $3}' \
+      | xargs -r realpath \
+      | xargs -r -n1 sh -c 'dpkg -S "$0" 2>/dev/null || true' \
+      | cut -d: -f1 | sort -u > /out/runtime-packages.txt \
+ && echo "Runtime packages:" && cat /out/runtime-packages.txt
+
+# ==========================================
+# Stage 3: Create the runtime image
+# ==========================================
+FROM debian:${DEBIAN_RELEASE}-slim AS runtime
+
+COPY --from=build /out/runtime-packages.txt /tmp/runtime-packages.txt
+
+# Chromium for chromedp, ffmpeg, gifsicle for GIF optimization,
+# python3 + Pillow for image -> WebP conversion, plus OpenCV's shared-lib deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        chromium \
+        fonts-liberation fonts-noto-color-emoji \
+        ffmpeg \
+        gifsicle \
+        python3 \
+        python3-pil \
+        ca-certificates tzdata tini \
+        $(cat /tmp/runtime-packages.txt) \
+    && rm -rf /var/lib/apt/lists/* /tmp/runtime-packages.txt \
+    # Fail the build if gifsicle is too old for --lossy (needs >= 1.92)
+    && gifsicle --help | grep -q -- '--lossy' \
+    # Fail the build if Pillow lacks WebP / animated WebP support
+    && python3 -c "from PIL import features; assert features.check('webp') and features.check('webp_anim'), 'Pillow without animated WebP'"
+
+# OpenCV shared libraries
+COPY --from=build /out/lib/ /usr/local/lib/
+RUN ldconfig
+
+RUN useradd --create-home --uid 10001 app
+WORKDIR /app
+
+# Binary + optional config (.env, firebase-adminsdk.json) into /app
+COPY --from=build --chown=app:app /out/mashi-go-server /app/mashi-go-server
+COPY --from=build --chown=app:app /out/config/ /app/
+
+ENV GIN_MODE=release \
+    SERVER_PORT=3000 \
+    GOOGLE_APPLICATION_CREDENTIALS=/app/firebase-adminsdk.json \
+    TZ=Europe/Berlin
+
+USER app
+EXPOSE 3000
+
+# tini reaps zombie Chromium/ffmpeg processes
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["/app/mashi-go-server"]

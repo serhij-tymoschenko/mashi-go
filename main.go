@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -11,8 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/joho/godotenv"
-
+	"mashi-go/data/db"
 	"mashi-go/data/db/daos"
 	"mashi-go/data/network/apis"
 	"mashi-go/data/repos"
@@ -25,7 +23,8 @@ import (
 	"mashi-go/utils/push"
 )
 
-const firebaseCredentialsFile = "firebase-adminsdk.json"
+// defaultFirebaseCredentials is used when GOOGLE_APPLICATION_CREDENTIALS is not set.
+const defaultFirebaseCredentials = "firebase-adminsdk.json"
 
 func main() {
 	if err := run(); err != nil {
@@ -35,17 +34,11 @@ func main() {
 
 // run wires everything together and serves until SIGINT/SIGTERM.
 func run() error {
-	_ = godotenv.Load() // a .env file is optional; real environment variables win
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	token := os.Getenv("DISCORD_TOKEN")
-	if token == "" {
-		return errors.New("DISCORD_TOKEN is not set")
-	}
-
-	// Database.
+	// Database. constants has already checked that the required variables are set.
+	defer db.Close()
 	users, err := daos.NewUserDao(ctx)
 	if err != nil {
 		return fmt.Errorf("user dao: %w", err)
@@ -77,13 +70,17 @@ func run() error {
 	animDetector := detector.NewAnimDetector(ipfs)
 
 	// Firebase push notifications.
-	notifier, err := push.New(ctx, firebaseCredentialsFile)
+	credentials := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")
+	if credentials == "" {
+		credentials = defaultFirebaseCredentials
+	}
+	notifier, err := push.New(ctx, credentials)
 	if err != nil {
 		return err
 	}
 
 	// Discord bot.
-	bot, err := discord.New(token, ipfs, users, animDetector, imageBalancer)
+	bot, err := discord.New(constants.DiscordToken, ipfs, users, animDetector, imageBalancer)
 	if err != nil {
 		return err
 	}

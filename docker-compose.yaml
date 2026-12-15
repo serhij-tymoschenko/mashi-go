@@ -7,7 +7,7 @@ services:
     container_name: nginx
     environment:
       DOMAIN: ${DOMAIN}
-      UPSTREAM: ${UPSTREAM}
+      UPSTREAM: ${UPSTREAM:-mashi-go-server:3000}
       NGINX_ENVSUBST_FILTER: "^(DOMAIN|UPSTREAM)"
     ports:
       - "80:80"
@@ -15,8 +15,8 @@ services:
     volumes:
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - /var/www/certbot:/var/www/certbot:ro
-    networks:
-      - ionos
+    depends_on:
+      - mashi-go
     restart: unless-stopped
 
   certbot:
@@ -36,25 +36,42 @@ services:
         certbot renew --webroot -w /var/www/certbot --deploy-hook 'docker exec nginx nginx -s reload';
         sleep 12h & wait $${!};
       done"
-    networks:
-      - ionos
 
-  mashi:
-    build:
-      context: .
-      dockerfile: Dockerfile.mashi
-    container_name: mashi-server
-    # Expose makes these ports reachable by Nginx on the 'ionos' network
-    # but does not open them to the public internet directly.
-    expose:
-      - "3000"
+  postgres-go:
+    image: postgres:19.0-bookworm
+    container_name: postgres-go
     environment:
-      - NODE_ENV=production
-      # Add other env variables here (DB_URL, API_KEYS, etc.)
-    networks:
-      - ionos
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-mashi-go}
+    volumes:
+      - /srv/mashi-go/postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     restart: unless-stopped
 
-networks:
-  ionos:
-    external: true
+  mashi-go:
+    build:
+      context: .
+      dockerfile: Dockerfile.mashi-go
+    image: mashi-go
+    container_name: mashi-go-server
+    init: false
+    shm_size: "1gb"
+    stop_grace_period: 30s   # time to finish requests and close Chrome/Discord before SIGKILL
+    expose:
+      - "3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      GIN_MODE: release
+      GOOGLE_APPLICATION_CREDENTIALS: /app/firebase-adminsdk.json
+    depends_on:
+      postgres-go:
+        condition: service_healthy
+    restart: unless-stopped
