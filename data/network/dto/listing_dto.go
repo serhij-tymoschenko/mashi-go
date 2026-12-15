@@ -1,6 +1,9 @@
 package dto
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"mashi-go/utils/helpers/sys"
+)
 
 type NotifyDto struct {
 	Title        string      `json:"title"`
@@ -29,14 +32,15 @@ type AssetsDto struct {
 }
 
 type ListingDto struct {
-	ListingID    string  `json:"listingId"`
-	Marketplace  string  `json:"marketplace"`
-	PriceMatic   float64 `json:"priceMatic"`
-	MaxSupply    int     `json:"maxSupply"`
-	MaxPerWallet int     `json:"maxPerWallet"`
+	ListingID    sys.FlexString `json:"listingId"`
+	Marketplace  string         `json:"marketplace"`
+	PriceMatic   sys.FlexFloat  `json:"priceMatic"`
+	MaxSupply    sys.FlexInt    `json:"maxSupply"`
+	MaxPerWallet sys.FlexInt    `json:"maxPerWallet"`
 }
 
-func (l *ListingDto) UnmarshalJson(data []byte) error {
+// UnmarshalJSON defaults MaxSupply and MaxPerWallet to -1 when they are missing.
+func (l *ListingDto) UnmarshalJSON(data []byte) error {
 	type plain ListingDto // avoids infinite recursion
 	p := plain{MaxSupply: -1, MaxPerWallet: -1}
 	if err := json.Unmarshal(data, &p); err != nil {

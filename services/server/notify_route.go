@@ -11,6 +11,7 @@ import (
 func (h *handlers) notifyRoutes(r gin.IRouter) {
 	r.POST("/api/mashi/release_notify", h.notify(true))
 	r.POST("/api/mashi/approval_notify", h.notify(false))
+	r.OPTIONS("/api/mashi/approval_notify", h.notify(false))
 }
 
 // notify posts the announcement to Discord in the background and answers 200 at once.
