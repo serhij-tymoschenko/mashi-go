@@ -2,14 +2,20 @@
 -include .env
 export
 
+POSTGRES_USER := $(or $(POSTGRES_USER),postgres)
+
+# Database in postgres-go that the app uses: taken from POSTGRES_URI (.../<db>?sslmode=...)
+URI_DB := $(lastword $(subst /, ,$(firstword $(subst ?, ,$(POSTGRES_URI)))))
+NEW_DB := $(or $(NEW_DB),$(URI_DB),mashi-go)
+
 # Run every docker command on the ionos server
 export DOCKER_CONTEXT ?= ionos
 
 DB := postgres-go
 
 # Old Kotlin database, installed directly on the VPS (not in Docker).
-OLD_SSH ?= root@212.227.161.11
-OLD_DB  ?= mashi
+OLD_SSH := $(or $(OLD_SSH),root@212.227.161.11)
+OLD_DB  := $(or $(OLD_DB),mashi)
 
 .DEFAULT_GOAL := help
 .PHONY: help check-env check-db cert up mashi-go down ps logs \
@@ -69,25 +75,36 @@ nginx-reload: ## Test config and reload nginx
 	docker exec nginx sh -c 'nginx -t && nginx -s reload'
 
 psql: ## Open psql
-	docker exec -it $(DB) psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)
+	docker exec -it $(DB) psql -U $(POSTGRES_USER) -d $(NEW_DB)
 
 db-backup: ## Dump database to ./backups on this machine
 	@mkdir -p backups
-	docker exec $(DB) pg_dump -U $(POSTGRES_USER) -d $(POSTGRES_DB) -Fc \
-	    > backups/$(POSTGRES_DB)-$(shell date +%Y%m%d-%H%M%S).dump
+	docker exec $(DB) pg_dump -U $(POSTGRES_USER) -d $(NEW_DB) -Fc \
+	    > backups/$(NEW_DB)-$(shell date +%Y%m%d-%H%M%S).dump
 
 db-restore: ## Restore: make db-restore f=backups/<file>.dump
 	@test -n "$(f)" || (echo "usage: make db-restore f=backups/<file>.dump"; exit 1)
-	@read -p "Overwrite $(POSTGRES_DB) with $(f)? [y/N] " a && [ "$$a" = y ]
-	docker exec -i $(DB) pg_restore -U $(POSTGRES_USER) -d $(POSTGRES_DB) \
+	@read -p "Overwrite $(NEW_DB) with $(f)? [y/N] " a && [ "$$a" = y ]
+	docker exec -i $(DB) pg_restore -U $(POSTGRES_USER) -d $(NEW_DB) \
 	    --clean --if-exists --no-owner < $(f)
+
+export-users: ## Save the old users (id, wallet) to backups/users-<date>.csv on this machine
+	@mkdir -p backups
+	ssh $(OLD_SSH) "LC_ALL=C.UTF-8 sudo -u postgres psql -d $(OLD_DB) -v ON_ERROR_STOP=1 \
+	    -c 'COPY (SELECT id, wallet FROM users ORDER BY id) TO STDOUT WITH CSV HEADER'" \
+	    > backups/users-$(shell date +%Y%m%d-%H%M%S).csv
+	@echo "Saved $$(ls -t backups/users-*.csv | head -1) ($$(($$(wc -l < $$(ls -t backups/users-*.csv | head -1)) - 1)) users)"
 
 migrate-users: ## Copy users (id, wallet) from the old VPS Postgres into postgres-go
 	@test -n "$(OLD_SSH)" || (echo "Set OLD_SSH=user@host"; exit 1)
-	@echo "From $(OLD_SSH) database $(OLD_DB) to $(DB)/$(POSTGRES_DB)"
-	ssh $(OLD_SSH) "sudo -u postgres psql -d $(OLD_DB) -v ON_ERROR_STOP=1 \
+	@echo "From $(OLD_SSH) database $(OLD_DB) to $(DB)/$(NEW_DB)"
+	@docker exec $(DB) psql -U $(POSTGRES_USER) -d postgres -tAc \
+	    "SELECT 1 FROM pg_database WHERE datname = '$(NEW_DB)'" | grep -q 1 \
+	    || (echo "Creating database $(NEW_DB) in $(DB)"; docker exec $(DB) createdb -U $(POSTGRES_USER) $(NEW_DB))
+	ssh $(OLD_SSH) "LC_ALL=C.UTF-8 sudo -u postgres psql -d $(OLD_DB) -v ON_ERROR_STOP=1 \
 	    -c 'COPY (SELECT id, wallet FROM users ORDER BY id) TO STDOUT WITH CSV'" \
-	| docker exec -i $(DB) psql -U $(POSTGRES_USER) -d $(POSTGRES_DB) -v ON_ERROR_STOP=1 \
+	| docker exec -i $(DB) psql -U $(POSTGRES_USER) -d $(NEW_DB) -v ON_ERROR_STOP=1 \
+	    -c "CREATE TABLE IF NOT EXISTS users (id BIGINT PRIMARY KEY, wallet VARCHAR(128) NOT NULL UNIQUE)" \
 	    -c "CREATE TEMP TABLE users_import (id BIGINT, wallet VARCHAR(128))" \
 	    -c "\\copy users_import FROM PSTDIN WITH CSV" \
 	    -c "INSERT INTO users (id, wallet) SELECT id, wallet FROM users_import ON CONFLICT DO NOTHING" \
