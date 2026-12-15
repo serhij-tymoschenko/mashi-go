@@ -24,7 +24,7 @@ const (
 	DefaultTraitHeight = 600
 
 	// GIF
-	MinDurSec   = 5.0
+	MinDurSec   = 12.0
 	PlaybackFps = 15.0
 
 	GifsicleLossy         = "80"

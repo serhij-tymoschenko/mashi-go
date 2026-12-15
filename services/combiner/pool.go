@@ -21,6 +21,9 @@ const (
 	// A tab is closed and reopened after this many jobs to cap renderer memory growth.
 	maxUsesPerTab = 100
 
+	// How long a released tab may take to navigate to about:blank before it is closed instead.
+	blankTimeout = 5 * time.Second
+
 	origin = "http://localhost"
 )
 
@@ -74,6 +77,14 @@ func NewPool(extra ...chromedp.ExecAllocatorOption) *Pool {
 		chromedp.Flag("disable-renderer-backgrounding", true),
 		chromedp.Flag("disable-backgrounding-occluded-windows", true),
 		chromedp.Flag("mute-audio", true),
+		// Headless Chrome paces frames at 60 Hz. Unpaced, each seek + screenshot returns as soon as
+		// the frame is drawn instead of waiting for the next tick. Pixels are unchanged.
+		chromedp.Flag("disable-gpu-vsync", true),
+		chromedp.Flag("disable-frame-rate-limit", true),
+		// Replaces the default disable-features value, so the defaults are repeated here.
+		// BackForwardCache would keep finished job pages (and their decoded frames) in memory
+		// after the tab navigates away.
+		chromedp.Flag("disable-features", "site-per-process,Translate,BlinkGenPropertyTrees,BackForwardCache"),
 	)
 
 	p := &Pool{
@@ -81,7 +92,7 @@ func NewPool(extra ...chromedp.ExecAllocatorOption) *Pool {
 		slots:     make(chan *tab, constants.MaxTabs),
 		done:      make(chan struct{}),
 	}
-	for i := 0; i < constants.MaxTabs; i++ {
+	for range constants.MaxTabs {
 		p.slots <- &tab{}
 	}
 	return p
@@ -136,9 +147,14 @@ func (p *Pool) acquire(ctx context.Context) (*tab, error) {
 	}
 }
 
-// release returns the slot. A tab whose job failed is thrown away, because its state is unknown.
+// release returns the slot. Before that, the tab leaves the job page so Chrome can free its
+// memory. A tab whose job failed, or that cannot be emptied, is thrown away, because its state
+// is unknown.
 func (p *Pool) release(t *tab, failed bool) {
 	t.setFiles(nil)
+	if !failed && t.uses < maxUsesPerTab && !t.blank() {
+		failed = true
+	}
 	if failed || t.uses >= maxUsesPerTab {
 		t.close()
 	}
@@ -294,6 +310,17 @@ func (t *tab) setFiles(files map[string]file) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.files = files
+}
+
+// blank navigates the tab away from the job page so Chrome can free its images, canvases and
+// decoded animation frames. It reports whether the tab is still usable.
+func (t *tab) blank() bool {
+	if t.ctx == nil || t.ctx.Err() != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(t.ctx, blankTimeout)
+	defer cancel()
+	return chromedp.Do(ctx, chromedp.Navigate("about:blank")) == nil
 }
 
 // fulfill answers an intercepted request from memory.

@@ -60,9 +60,12 @@ services:
       dockerfile: Dockerfile.mashi-go
     image: mashi-go
     container_name: mashi-go-server
-    init: false
-    shm_size: "1gb"
-    stop_grace_period: 30s   # time to finish requests and close Chrome/Discord before SIGKILL
+    init: false              # tini is already the image's ENTRYPOINT
+    shm_size: "8gb"          # Chrome's shared memory; lets pool.go drop disable-dev-shm-usage
+    tmpfs:
+      # Frame PNGs, palette and GIF chunks live here (os.MkdirTemp). RAM instead of disk.
+      - /tmp:size=4g,mode=1777
+    stop_grace_period: 45s   # finish requests, pending history saves (up to 30 s) and close Chrome
     expose:
       - "3000"
     env_file:

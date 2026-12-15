@@ -54,7 +54,7 @@ func resolutionsFor(dt download.Type) []img.Res {
 	if dt == download.Png {
 		return []img.Res{img.Normal}
 	}
-	return []img.Res{img.Normal, img.Medium, img.Small}
+	return []img.Res{img.Medium, img.Small}
 }
 
 func mashupFile(dt download.Type, data []byte) *discordgo.File {

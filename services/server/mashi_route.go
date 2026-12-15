@@ -246,7 +246,7 @@ func (h *handlers) runGeneration(key, wallet string, dt download.Type, typeName 
 	if toDiscord {
 		err = h.Bot.PostMashup(ctx, dt, wallet)
 	} else {
-		_, err = h.Balancer.QueueComposite(ctx, wallet, img.Normal, dt)
+		_, err = h.Balancer.QueueComposite(ctx, wallet, img.Medium, dt)
 	}
 	if err != nil {
 		log.Printf("generate failed for %s: %v", key, err)
