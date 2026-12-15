@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"mashi-go/data/db"
+	"mashi-go/app/db"
 	"mashi-go/data/models/img"
 )
 

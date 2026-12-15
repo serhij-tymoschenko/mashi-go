@@ -22,7 +22,10 @@ const (
 	DefaultTraitWidth  = 380
 	DefaultTraitHeight = 600
 
-	MashitBaseUrl = "https://avatar-artists-guild.web.app"
+	MashitBaseUrl   = "https://avatar-artists-guild.web.app"
+	IpfsGatewayBase = "https://round-peach-hippopotamus.myfilebase.com"
+
+	MaxIpfsRequests = 4
 )
 
 // Secrets come from the environment, so they must be var.

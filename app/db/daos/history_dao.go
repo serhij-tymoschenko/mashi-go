@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"mashi-go/data/db"
-	"mashi-go/data/db/entities"
+	"mashi-go/app/db"
+	"mashi-go/app/db/entities"
 )
 
 const (

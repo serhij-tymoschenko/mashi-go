@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"mashi-go/data/db"
+	"mashi-go/app/db"
 )
 
 // PostgreSQL error code 23505 = unique_violation.
@@ -18,8 +18,7 @@ const (
 	usersCreateTable = `
 		CREATE TABLE IF NOT EXISTS users (
 			id BIGINT PRIMARY KEY,
-			wallet VARCHAR(128) NOT NULL UNIQUE,
-			reaction_count INT DEFAULT 0
+			wallet VARCHAR(128) NOT NULL UNIQUE
 		);`
 
 	usersUpsertWallet = `

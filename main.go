@@ -1,7 +1,7 @@
 package main
 
 import (
-	"mashi-go/server"
+	"mashi-go/app/server"
 )
 
 func main() {
