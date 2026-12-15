@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/singleflight"
 
 	"mashi-go/data/db/daos"
 	"mashi-go/data/models/download"
@@ -24,7 +25,11 @@ import (
 const (
 	ipfsGateway     = "https://round-peach-hippopotamus.myfilebase.com/ipfs/"
 	generateTimeout = 10 * time.Minute
+	cacheTimeout    = 2 * time.Minute // fetch from IPFS + convert, independent of the client
 )
+
+// imageFetches makes concurrent requests for the same uncached image share one fetch.
+var imageFetches singleflight.Group
 
 var walletRegex = regexp.MustCompile(`^0x[a-fA-F0-9]{40}$`)
 
@@ -99,11 +104,35 @@ func (h *handlers) getWallet(c *gin.Context) {
 	c.String(http.StatusOK, wallet)
 }
 
+// cacheImage fetches an image from IPFS, converts and stores it, and returns its type.
+// The work runs on the server context, not the request's: if the client gives up, the
+// conversion still finishes and is cached for the next request, instead of being killed.
+// It returns ctx.Err() if the client leaves first.
+func (h *handlers) cacheImage(ctx context.Context, imageID string) (img.ImageType, error) {
+	ch := imageFetches.DoChan(imageID, func() (any, error) {
+		bg, cancel := context.WithTimeout(h.ctx, cacheTimeout)
+		defer cancel()
+		return h.Repo.ImageType(bg, imageID, ipfsGateway+url.PathEscape(imageID))
+	})
+	select {
+	case res := <-ch:
+		if res.Err != nil {
+			return "", res.Err
+		}
+		return res.Val.(img.ImageType), nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
 // getImageType answers the stored type of an image, fetching and caching it from IPFS first if needed.
 func (h *handlers) getImageType(c *gin.Context) {
 	imageID := c.Param("image_id")
 
-	t, err := h.Repo.ImageType(c.Request.Context(), imageID, ipfsGateway+url.PathEscape(imageID))
+	t, err := h.cacheImage(c.Request.Context(), imageID)
+	if errors.Is(err, context.Canceled) {
+		return // client went away; caching continues in the background
+	}
 	if errors.Is(err, repos.ErrImageUnavailable) {
 		log.Printf("image type %s: %v", imageID, err)
 		c.String(http.StatusNotFound, "Type not found")
@@ -124,7 +153,10 @@ func (h *handlers) getImage(c *gin.Context) {
 	data, err := h.Images.GetImage(ctx, imageID)
 	if errors.Is(err, daos.ErrNotFound) || (err == nil && len(data) == 0) {
 		// Not cached yet: fetch it from IPFS and store it, then read it back.
-		_, ferr := h.Repo.ImageType(ctx, imageID, ipfsGateway+url.PathEscape(imageID))
+		_, ferr := h.cacheImage(ctx, imageID)
+		if errors.Is(ferr, context.Canceled) {
+			return // client went away; caching continues in the background
+		}
 		if errors.Is(ferr, repos.ErrImageUnavailable) {
 			log.Printf("image %s: %v", imageID, ferr)
 			c.String(http.StatusNotFound, "Image not found")
@@ -172,7 +204,6 @@ func (h *handlers) generate(c *gin.Context) {
 		c.String(http.StatusBadRequest, "Invalid wallet")
 		return
 	}
-	wallet = strings.ToLower(wallet) // one in-flight key and one push topic per wallet
 
 	typeName := strings.ToUpper(c.DefaultQuery("type", "PNG"))
 	var dt download.Type
@@ -187,7 +218,10 @@ func (h *handlers) generate(c *gin.Context) {
 	}
 	toDiscord := strings.EqualFold(c.Query("discord"), "true")
 
-	key := wallet + ":" + typeName
+	// Lowercase only for de-duplication, so 0xAbC and 0xabc share one in-flight render.
+	// The wallet itself is passed on exactly as sent: history is stored and looked up
+	// under that string, and the app queries it in the same (checksummed) casing.
+	key := strings.ToLower(wallet) + ":" + typeName
 	if _, running := h.inFlight.LoadOrStore(key, struct{}{}); running {
 		c.String(http.StatusAccepted, "Already generating")
 		return

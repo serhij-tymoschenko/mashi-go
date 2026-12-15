@@ -5,11 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"mashi-go/data/models/img"
 	"os"
 	"os/exec"
 	"strconv"
 	"time"
+
+	"mashi-go/data/models/img"
 )
 
 const (
@@ -46,9 +47,15 @@ frames[0].save(
 )
 `
 
+// ConvertToWebp converts an image (static or animated) to WebP, scaled down to fit
+// maxWidth x maxHeight. The conversion is killed if ctx is cancelled, so pass a context
+// that outlives the HTTP request when the result is to be cached.
 func ConvertToWebp(ctx context.Context, imageBytes []byte, imageType img.ImageType) ([]byte, error) {
 	if len(imageBytes) == 0 {
 		return nil, errors.New("empty image")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("pillow conversion canceled before start (declared=%s): %w", imageType, err)
 	}
 
 	inFile, err := os.CreateTemp("", "img_input_*.img")
@@ -91,9 +98,16 @@ func ConvertToWebp(ctx context.Context, imageBytes []byte, imageType img.ImageTy
 	cmd.Stderr = &output
 
 	if err := cmd.Run(); err != nil {
-		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("pillow conversion timed out after %v: %w", convertTimeout, err)
+		// Our own timeout fired.
+		if errors.Is(runCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+			return nil, fmt.Errorf("pillow conversion timed out after %v (declared=%s): %w", convertTimeout, imageType, err)
 		}
+		// The caller's context was cancelled (or hit its own deadline), so Go killed
+		// the process. This is not a pillow failure.
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, fmt.Errorf("pillow conversion canceled (declared=%s): %w", imageType, ctxErr)
+		}
+		// Killed by something else, most likely the kernel's OOM killer.
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			return nil, fmt.Errorf(
