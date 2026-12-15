@@ -2,9 +2,8 @@ package helpers
 
 import (
 	"bytes"
-	"strings"
-
 	"mashi-go/data/models/img"
+	"strings"
 )
 
 func GetMime(imageType img.ImageType) string {

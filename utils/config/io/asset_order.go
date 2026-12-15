@@ -1,6 +1,6 @@
 package io
 
-func GetLayersOrder() []string {
+func GetAssetOrder() []string {
 	return []string{
 		"background",
 		"hair_back",

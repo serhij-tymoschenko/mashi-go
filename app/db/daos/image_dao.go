@@ -3,12 +3,12 @@ package daos
 import (
 	"context"
 	"errors"
+	"mashi-go/data/models/img"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"mashi-go/app/db"
-	"mashi-go/data/models/img"
 )
 
 const (

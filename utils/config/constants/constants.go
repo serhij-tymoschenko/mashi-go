@@ -26,6 +26,10 @@ const (
 	IpfsGatewayBase = "https://round-peach-hippopotamus.myfilebase.com"
 
 	MaxIpfsRequests = 4
+	MaxGenerations  = 6
+	IpfsRetries     = 5
+
+	MaxUploadBytes = int(24.5 * 1024 * 1024)
 )
 
 // Secrets come from the environment, so they must be var.

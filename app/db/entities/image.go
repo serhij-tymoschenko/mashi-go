@@ -1,6 +1,8 @@
 package entities
 
-import "mashi-go/data/models/img"
+import (
+	"mashi-go/data/models/img"
+)
 
 type Image struct {
 	URL  string
