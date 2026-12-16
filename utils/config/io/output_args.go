@@ -8,7 +8,7 @@ import (
 var (
 	normalArgs = getScaledArgs(1.5)
 	mediumArgs = getScaledArgs(1.0)
-	smallArgs  = getScaledArgs(0.75)
+	smallArgs  = getScaledArgs(0.5)
 )
 
 func getScaledArgs(factor float32) img.Args {

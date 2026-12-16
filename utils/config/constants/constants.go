@@ -42,7 +42,7 @@ const (
 	IpfsRetries     = 5
 
 	// Discord
-	MaxUploadBytes = int(24.5 * 1024 * 1024)
+	MaxUploadBytes = 20 << 20
 )
 
 // Secrets come from the environment, so they must be var.
