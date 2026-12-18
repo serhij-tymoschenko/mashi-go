@@ -1,6 +1,8 @@
 package server
 
 import (
+	"encoding/json"
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -22,6 +24,10 @@ func (h *handlers) notify(isRelease bool) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
 			return
 		}
+
+		out, _ := json.MarshalIndent(data, "", "  ")
+		log.Printf("NotifyDto: %s", out)
+
 		h.Bot.Notify(data, isRelease)
 		c.Status(http.StatusOK)
 	}
